@@ -844,16 +844,16 @@ function getPhoto(i){
 /* ---------------- 布局 ----------------
    卡片位置不再写死世界坐标，而是按「镜头视锥的百分比」换算成世界坐标，   这样手机竖屏 / 小窗口/ 超宽屏都不会把卡片挤出画面。   fx/fy 是屏幕水平/垂直方向的占比（±1 = 画面边缘），d 是离镜头的深度倍数 */
 const LAYOUTS = {
-  // 手机竖屏
+  // 手机竖屏（照片/视频都挂在树上，围着树冠错落分布）
   compact: {
-    plan: [{ fx: -.68, fy: .37, d: .92 }, { fx: .66, fy: .30, d: 1.02 }, { fx: -.62, fy: -.505, d: .95 }],
-    vid: [{ fx: .66, fy: -.443, d: .95 }, { fx: .02, fy: -.574, d: 1.08 }],
+    plan: [{ fx: -.32, fy: .08, d: .95 }, { fx: .33, fy: -.06, d: 1.00 }, { fx: -.14, fy: -.25, d: 1.02 }],
+    vid: [{ fx: .25, fy: -.40, d: .98 }, { fx: -.43, fy: -.45, d: 1.02 }],
     cardScale: .72, camR: 34, targetY: 5.6
   },
   // 桌面 / 横屏
   wide: {
-    plan: [{ fx: -.66, fy: .317, d: .94 }, { fx: .66, fy: .286, d: 1.04 }, { fx: -.60, fy: -.413, d: .92 }],
-    vid: [{ fx: .62, fy: -.381, d: .94 }, { fx: .04, fy: -.476, d: 1.06 }],
+    plan: [{ fx: -.32, fy: .08, d: .95 }, { fx: .33, fy: -.06, d: 1.00 }, { fx: -.14, fy: -.25, d: 1.02 }],
+    vid: [{ fx: .25, fy: -.40, d: .98 }, { fx: -.43, fy: -.45, d: 1.02 }],
     cardScale: 1.12, camR: 25.5, targetY: 5.2
   }
 };
@@ -1019,7 +1019,7 @@ function buildTreeVideos(){
     group.add(frame);
 
     // 中间的播放小图标（聚焦播放时隐藏）
-    const badge = new THREE.Mesh(new THREE.PlaneGeometry(w * .28, w * .28),
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(w * .34, w * .34),
       new THREE.MeshBasicMaterial({ map: PLAY_BADGE, transparent: true, depthWrite: false }));
     badge.position.z = .012;
     group.add(badge);
