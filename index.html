@@ -560,6 +560,31 @@ const CARD_URLS = [
   'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/MfkQbbPlPo1GGDxzITpc7kJ5nCh'
 ];
 
+/* 视频卡片：点开聚焦时在照片区域播放，收起后回到封面照片 */
+const VIDEO_URLS = {
+  0: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WMyGbfCqBoOvaHxaON1cZOXnnWb',
+  1: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UXKmbqhL7og0TwxcaxKcDc2gnGh'
+};
+
+// 相框纹理里的照片区域（与 makeCardTexture 的绘制参数保持一致）
+const FRAME_W = 1024, FRAME_H = 1365;
+const PHOTO = { x: 110, y: 110, w: 804, h: 1053, r: 26 };
+let PHOTO_MASK = null;
+function photoMaskTexture(){
+  if (PHOTO_MASK) return PHOTO_MASK;
+  const w = 512, h = Math.round(512 * PHOTO.h / PHOTO.w);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff';
+  roundRect(g, 0, 0, w, h, PHOTO.r * (w / PHOTO.w));
+  g.fill();
+  PHOTO_MASK = new THREE.CanvasTexture(c);
+  return PHOTO_MASK;
+}
+
 function roundRect(g, x, y, w, h, r){
   const rr = Math.min(r, w / 2, h / 2);
   g.beginPath();
@@ -850,6 +875,52 @@ function makeCard(idx, img){
   inner.add(halo);
   inner.add(mesh);
 
+  // 视频层：默认隐藏，点开后才播放
+  let videoEl = null, videoMesh = null, videoTex = null;
+  const vurl = VIDEO_URLS[idx];
+  if (vurl){
+    videoEl = document.createElement('video');
+    videoEl.crossOrigin = 'anonymous';
+    videoEl.src = vurl;
+    videoEl.loop = true;
+    videoEl.playsInline = true;
+    videoEl.setAttribute('playsinline', '');
+    videoEl.setAttribute('webkit-playsinline', '');
+    videoEl.preload = 'metadata';
+    videoEl.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none;z-index:-1';
+    document.body.appendChild(videoEl);
+
+    videoTex = new THREE.VideoTexture(videoEl);
+    videoTex.colorSpace = THREE.SRGBColorSpace;
+    videoTex.minFilter = THREE.LinearFilter;
+    videoTex.magFilter = THREE.LinearFilter;
+    videoTex.generateMipmaps = false;
+
+    const lx = (PHOTO.x / FRAME_W - .5) * w;
+    const rx = ((PHOTO.x + PHOTO.w) / FRAME_W - .5) * w;
+    const ty = (.5 - PHOTO.y / FRAME_H) * h;
+    const by = (.5 - (PHOTO.y + PHOTO.h) / FRAME_H) * h;
+    const vw = rx - lx, vh = ty - by;
+
+    const vMat = new THREE.MeshBasicMaterial({
+      map: videoTex, alphaMap: photoMaskTexture(), transparent: true, depthWrite: false
+    });
+    videoMesh = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vMat);
+    videoMesh.position.set((lx + rx) / 2, (ty + by) / 2, .012);
+    videoMesh.visible = false;
+    videoMesh.renderOrder = 2;
+
+    videoEl.addEventListener('loadedmetadata', () => {
+      const va = videoEl.videoWidth / videoEl.videoHeight;
+      const pa = vw / vh;
+      if (!isFinite(va) || !va) return;
+      if (va > pa){ const s = pa / va; videoTex.repeat.set(s, 1); videoTex.offset.set((1 - s) / 2, 0); }
+      else { const s = va / pa; videoTex.repeat.set(1, s); videoTex.offset.set(0, (1 - s) / 2); }
+    });
+
+    inner.add(videoMesh);
+  }
+
   const group = new THREE.Group();
   group.position.copy(cardWorldPos(idx));
   const gs = LAYOUT.cardScale * (small ? .9 : 1);
@@ -859,6 +930,7 @@ function makeCard(idx, img){
 
   const card = {
     idx, group, inner, mesh, mat, halo, haloMat, small, baseH: h, baseScale: gs,
+    video: videoEl, videoMesh, videoTex,
     focusDist: (h * gs * 1.32) / (2 * Math.tan(Math.PI / 180 * 23)),
     start: elapsed + .05 + idx * .25, dur: 1.35,
     phase: idx * 2.1, hv: 0, focus: 0, focusTarget: 0,
@@ -867,6 +939,32 @@ function makeCard(idx, img){
   mesh.userData.card = card;
   cards.push(card);
   return card;
+}
+
+/* ---------------- 视频播放控制 ---------------- */
+function duckMusic(on){
+  if (!audio || audio.paused) return;
+  fadeTo(on ? .12 : .55, on ? 500 : 1000);
+}
+function playCardVideo(card){
+  if (!card || !card.video || !card.videoMesh) return;
+  card.videoMesh.visible = true;
+  card.video.muted = false;
+  const p = card.video.play();
+  if (p && p.catch){
+    p.catch(() => {
+      card.video.muted = true;
+      card.video.play().catch(() => {});
+    });
+  }
+  duckMusic(true);
+}
+function stopCardVideo(card){
+  if (!card || !card.video || !card.videoMesh) return;
+  card.video.pause();
+  try { card.video.currentTime = 0; } catch (e) {}
+  card.videoMesh.visible = false;
+  duckMusic(false);
 }
 
 /* ---------------- 摄像机状态 ---------------- */
@@ -996,6 +1094,7 @@ function focusCard(card){
   startFly(dest, card.group.position.clone(), 1.5, 'in', card);
   flash(.85, 620);
   burstAt(card.group.position.clone());
+  playCardVideo(card);
   document.body.classList.add('focused');
   document.getElementById('backBtn').classList.add('show');
   document.getElementById('focusHint').classList.add('show');
@@ -1003,6 +1102,7 @@ function focusCard(card){
 
 function goBack(){
   if (!focusedCard) return;
+  stopCardVideo(focusedCard);
   focusedCard = null;
   cards.forEach(c => c.focusTarget = 0);
   startFly(orbitPos(), camTargetBase.clone(), 1.2, 'out', null);
