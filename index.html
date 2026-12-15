@@ -79,7 +79,7 @@
     color:rgba(255,222,238,.52);
   }
 
-  /* 手机竖屏：文字更小、按钮避开微信顶部栏 */
+  /* 手机竖屏：文字更小、按钮避开微信顶部 */
   @media (max-width: 560px){
     .hud{bottom:max(16px,env(safe-area-inset-bottom))}
     .hud h1{font-size:21px;letter-spacing:.06em}
@@ -206,8 +206,7 @@
 
 <script type="module">
 /* =========================================================
-   Merry Christmas · 3D 粒子圣诞树
-   改编自 github.com/ZekangLi-Zico/Christmas-Tree（Pygame 版）
+   Merry Christmas · 3D 粒子圣诞树 ·   改编自github.com/ZekangLi-Zico/Christmas-Tree（Pygame 版）
    重写为 WebGL / three.js：粉色梦幻 + 照片穿越
    ========================================================= */
 
@@ -234,7 +233,7 @@ function easeOutBounce(t){
   return n * (t -= 2.625 / d) * t + .984375;
 }
 
-/* ---------------- 渲染器 ---------------- */
+/* ---------------- 渲染器---------------- */
 const canvas = document.getElementById('scene');
 function measure(){
   const r = canvas.getBoundingClientRect();
@@ -423,7 +422,7 @@ function treeData(){
     phase.push(Math.random() * Math.PI * 2);
   }
 
-  // 体积雾光：又大又暗的点，堆出树的蓬松体积感
+  // 体积雾光：又大又暗的点，堆出树的蓬松体积。
   const hazeN = Math.round(4200 * Q);
   for (let i = 0; i < hazeN; i++){
     const h = Math.pow(Math.random(), 1.7);
@@ -553,36 +552,82 @@ for (let i = 0; i < 22; i++){
   bokehs.push(s);
 }
 
-/* ---------------- 卡通相框卡片 ---------------- */
+/* ---------------- 卡通相框卡片---------------- */
 const CARD_URLS = [
   'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/NwyJbOBbPoxElAxIsJLcHbyxnAb',
   'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/HP2WbpQWzo9Vlvx19mZccVJFntg',
   'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/MfkQbbPlPo1GGDxzITpc7kJ5nCh'
 ];
 
-/* 视频卡片：点开聚焦时在照片区域播放，收起后回到封面照片 */
-const VIDEO_URLS = {
-  0: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WMyGbfCqBoOvaHxaON1cZOXnnWb',
-  1: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UXKmbqhL7og0TwxcaxKcDc2gnGh'
-};
-
-// 相框纹理里的照片区域（与 makeCardTexture 的绘制参数保持一致）
-const FRAME_W = 1024, FRAME_H = 1365;
-const PHOTO = { x: 110, y: 110, w: 804, h: 1053, r: 26 };
-let PHOTO_MASK = null;
-function photoMaskTexture(){
-  if (PHOTO_MASK) return PHOTO_MASK;
-  const w = 512, h = Math.round(512 * PHOTO.h / PHOTO.w);
+/* 树上挂的两段视频（和照片卡无关，照片保持原样）*/
+const VIDEO_VOLUME = .2;
+const TREE_VIDEOS = [
+  { url: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WMyGbfCqBoOvaHxaON1cZOXnnWb',
+    w: 3.05, phase: 0 },
+  { url: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UXKmbqhL7og0TwxcaxKcDc2gnGh',
+    w: 2.8, phase: 1.9 }
+];
+const VIDEO_ASPECT = .64;   // 挂件宽高比（接近竖屏视频，少裁切）
+function roundedMaskTexture(w, h, r){
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.fillStyle = '#000';
   g.fillRect(0, 0, w, h);
   g.fillStyle = '#fff';
-  roundRect(g, 0, 0, w, h, PHOTO.r * (w / PHOTO.w));
+  roundRect(g, 0, 0, w, h, r);
   g.fill();
-  PHOTO_MASK = new THREE.CanvasTexture(c);
-  return PHOTO_MASK;
+  return new THREE.CanvasTexture(c);
+}
+
+// 中间挖空的迷你粉框（套在视频外面）
+function makeMiniFrameTexture(W, H, pad, bw){
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const R = 64;
+
+  roundRect(g, pad, pad, W - pad * 2, H - pad * 2, R);
+  const glow = g.createLinearGradient(0, 0, W, H);
+  glow.addColorStop(0, '#ffcbe4');
+  glow.addColorStop(.5, '#fff3fa');
+  glow.addColorStop(1, '#ecd8ff');
+  g.fillStyle = glow;
+  g.fill();
+
+  roundRect(g, pad + bw / 2, pad + bw / 2, W - pad * 2 - bw, H - pad * 2 - bw, R - bw / 2);
+  const st = g.createLinearGradient(0, 0, W, H);
+  st.addColorStop(0, '#ff86bd');
+  st.addColorStop(.4, '#ffb0d6');
+  st.addColorStop(.76, '#d5b0ff');
+  st.addColorStop(1, '#ff86bd');
+  g.lineWidth = bw;
+  g.strokeStyle = st;
+  g.stroke();
+
+  roundRect(g, pad + bw / 2, pad + bw / 2, W - pad * 2 - bw, H - pad * 2 - bw, R - bw / 2);
+  g.setLineDash([20, 16]);
+  g.lineWidth = 7;
+  g.strokeStyle = 'rgba(255,255,255,.88)';
+  g.stroke();
+  g.setLineDash([]);
+
+  // 顶部两个小爱心贴纸
+  g.fillStyle = '#ff74b1';
+  heartPath(g, W * .5 - 26, pad + bw * .52, 26);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,.92)';
+  heartPath(g, W * .5 + 26, pad + bw * .52, 20);
+  g.fill();
+
+  // 挖空中间，露出视频
+  const inset = pad + bw;
+  g.globalCompositeOperation = 'destination-out';
+  roundRect(g, inset, inset, W - inset * 2, H - inset * 2, 34);
+  g.fill();
+  g.globalCompositeOperation = 'source-over';
+
+  return new THREE.CanvasTexture(c);
 }
 
 function roundRect(g, x, y, w, h, r){
@@ -694,7 +739,7 @@ function makeCardTexture(img){
   roundRect(g, px, py, pw, ph, 26);
   g.stroke();
 
-  // 底部小装饰：蝴蝶结 + 三颗心
+  // 底部小装饰：蝴蝶结 + 三颗星
   const by = py + ph + 46;
   g.fillStyle = '#ff9ec9';
   heartPath(g, px + 42, by, 15); g.fill();
@@ -797,18 +842,18 @@ function getPhoto(i){
 }
 
 /* ---------------- 布局 ----------------
-   卡片位置不再写死世界坐标，而是按「镜头视锥的百分比」换算成世界坐标，
-   这样手机竖屏 / 小窗口 / 超宽屏都不会把卡片挤出画面。
-   fx/fy 是屏幕水平/垂直方向的占比（±1 = 画面边缘），d 是离镜头的深度倍数 */
+   卡片位置不再写死世界坐标，而是按「镜头视锥的百分比」换算成世界坐标，   这样手机竖屏 / 小窗口/ 超宽屏都不会把卡片挤出画面。   fx/fy 是屏幕水平/垂直方向的占比（±1 = 画面边缘），d 是离镜头的深度倍数 */
 const LAYOUTS = {
   // 手机竖屏
   compact: {
     plan: [{ fx: -.66, fy: .40, d: .96 }, { fx: .68, fy: .32, d: 1.06 }, { fx: -.52, fy: -.46, d: .74 }],
+    vid: [{ fx: -.30, fy: .30, d: .90 }, { fx: .32, fy: -.06, d: .96 }],
     cardScale: .72, camR: 34, targetY: 5.6
   },
   // 桌面 / 横屏
   wide: {
     plan: [{ fx: -.62, fy: .30, d: .94 }, { fx: .64, fy: .26, d: 1.06 }, { fx: -.46, fy: -.44, d: .76 }],
+    vid: [{ fx: -.30, fy: .26, d: .88 }, { fx: .33, fy: -.10, d: .94 }],
     cardScale: 1.12, camR: 25.5, targetY: 5.2
   }
 };
@@ -816,8 +861,8 @@ let LAYOUT = (SIZE0.w / SIZE0.h) < .95 ? LAYOUTS.compact : LAYOUTS.wide;
 
 const CAM_PHI = .17;
 const camUpV = new THREE.Vector3(0, 1, 0);
-function cardWorldPos(i){
-  const L = LAYOUT, p = L.plan[i];
+function planWorldPos(p){
+  const L = LAYOUT;
   const cam = new THREE.Vector3(0, L.targetY + L.camR * Math.sin(CAM_PHI), L.camR * Math.cos(CAM_PHI));
   const target = new THREE.Vector3(0, L.targetY, 0);
   const fwd = target.clone().sub(cam).normalize();
@@ -831,6 +876,7 @@ function cardWorldPos(i){
     .addScaledVector(right, p.fx * halfH * aspect * .9)
     .addScaledVector(up, p.fy * halfH * .9);
 }
+function cardWorldPos(i){ return planWorldPos(LAYOUT.plan[i]); }
 
 const cardLayer = new THREE.Group();
 scene.add(cardLayer);
@@ -875,52 +921,6 @@ function makeCard(idx, img){
   inner.add(halo);
   inner.add(mesh);
 
-  // 视频层：默认隐藏，点开后才播放
-  let videoEl = null, videoMesh = null, videoTex = null;
-  const vurl = VIDEO_URLS[idx];
-  if (vurl){
-    videoEl = document.createElement('video');
-    videoEl.crossOrigin = 'anonymous';
-    videoEl.src = vurl;
-    videoEl.loop = true;
-    videoEl.playsInline = true;
-    videoEl.setAttribute('playsinline', '');
-    videoEl.setAttribute('webkit-playsinline', '');
-    videoEl.preload = 'metadata';
-    videoEl.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none;z-index:-1';
-    document.body.appendChild(videoEl);
-
-    videoTex = new THREE.VideoTexture(videoEl);
-    videoTex.colorSpace = THREE.SRGBColorSpace;
-    videoTex.minFilter = THREE.LinearFilter;
-    videoTex.magFilter = THREE.LinearFilter;
-    videoTex.generateMipmaps = false;
-
-    const lx = (PHOTO.x / FRAME_W - .5) * w;
-    const rx = ((PHOTO.x + PHOTO.w) / FRAME_W - .5) * w;
-    const ty = (.5 - PHOTO.y / FRAME_H) * h;
-    const by = (.5 - (PHOTO.y + PHOTO.h) / FRAME_H) * h;
-    const vw = rx - lx, vh = ty - by;
-
-    const vMat = new THREE.MeshBasicMaterial({
-      map: videoTex, alphaMap: photoMaskTexture(), transparent: true, depthWrite: false
-    });
-    videoMesh = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vMat);
-    videoMesh.position.set((lx + rx) / 2, (ty + by) / 2, .012);
-    videoMesh.visible = false;
-    videoMesh.renderOrder = 2;
-
-    videoEl.addEventListener('loadedmetadata', () => {
-      const va = videoEl.videoWidth / videoEl.videoHeight;
-      const pa = vw / vh;
-      if (!isFinite(va) || !va) return;
-      if (va > pa){ const s = pa / va; videoTex.repeat.set(s, 1); videoTex.offset.set((1 - s) / 2, 0); }
-      else { const s = va / pa; videoTex.repeat.set(1, s); videoTex.offset.set(0, (1 - s) / 2); }
-    });
-
-    inner.add(videoMesh);
-  }
-
   const group = new THREE.Group();
   group.position.copy(cardWorldPos(idx));
   const gs = LAYOUT.cardScale * (small ? .9 : 1);
@@ -930,7 +930,6 @@ function makeCard(idx, img){
 
   const card = {
     idx, group, inner, mesh, mat, halo, haloMat, small, baseH: h, baseScale: gs,
-    video: videoEl, videoMesh, videoTex,
     focusDist: (h * gs * 1.32) / (2 * Math.tan(Math.PI / 180 * 23)),
     start: elapsed + .05 + idx * .25, dur: 1.35,
     phase: idx * 2.1, hv: 0, focus: 0, focusTarget: 0,
@@ -941,33 +940,71 @@ function makeCard(idx, img){
   return card;
 }
 
-/* ---------------- 视频播放控制 ---------------- */
-function duckMusic(on){
-  if (!audio || audio.paused) return;
-  fadeTo(on ? .12 : .55, on ? 500 : 1000);
-}
-function playCardVideo(card){
-  if (!card || !card.video || !card.videoMesh) return;
-  card.videoMesh.visible = true;
-  card.video.muted = false;
-  const p = card.video.play();
-  if (p && p.catch){
-    p.catch(() => {
-      card.video.muted = true;
-      card.video.play().catch(() => {});
+/* ---------------- 树上视频挂件 ---------------- */
+const treeVideos = [];
+function buildTreeVideos(){
+  TREE_VIDEOS.forEach((cfg, vi) => {
+    const w = cfg.w, h = w / VIDEO_ASPECT;
+
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous';
+    v.src = cfg.url;
+    v.loop = true;
+    v.muted = true;
+    v.volume = VIDEO_VOLUME;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    v.preload = 'auto';
+    v.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none;z-index:-1';
+    document.body.appendChild(v);
+
+    const vt = new THREE.VideoTexture(v);
+    vt.colorSpace = THREE.SRGBColorSpace;
+    vt.minFilter = THREE.LinearFilter;
+    vt.magFilter = THREE.LinearFilter;
+    vt.generateMipmaps = false;
+
+    const group = new THREE.Group();
+    group.position.copy(planWorldPos(LAYOUT.vid[vi]));
+    group.scale.setScalar(LAYOUT.cardScale * .92);
+
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.1, h * 1.55),
+      new THREE.MeshBasicMaterial({
+        map: GLOW, color: 0xff9ed0, transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false, opacity: .4
+      }));
+    halo.position.z = -.07;
+    group.add(halo);
+
+    const vw = w * .76, vh = h * .845;
+    const vmesh = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh),
+      new THREE.MeshBasicMaterial({
+        map: vt, alphaMap: roundedMaskTexture(432, 638, 42), transparent: true, depthWrite: false
+      }));
+    group.add(vmesh);
+
+    const frameTex = makeMiniFrameTexture(512, 800, 26, 46);
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: frameTex, transparent: true, depthWrite: false }));
+    frame.position.z = .008;
+    group.add(frame);
+
+    v.addEventListener('loadedmetadata', () => {
+      const va = v.videoWidth / v.videoHeight;
+      const pa = vw / vh;
+      if (!isFinite(va) || !va) return;
+      if (va > pa){ const s = pa / va; vt.repeat.set(s, 1); vt.offset.set((1 - s) / 2, 0); }
+      else { const s = va / pa; vt.repeat.set(1, s); vt.offset.set(0, (1 - s) / 2); }
     });
-  }
-  duckMusic(true);
-}
-function stopCardVideo(card){
-  if (!card || !card.video || !card.videoMesh) return;
-  card.video.pause();
-  try { card.video.currentTime = 0; } catch (e) {}
-  card.videoMesh.visible = false;
-  duckMusic(false);
+
+    cardLayer.add(group);
+    treeVideos.push({ group, v, baseY: group.position.y, phase: cfg.phase || 0 });
+    v.play().catch(() => {});
+  });
 }
 
-/* ---------------- 摄像机状态 ---------------- */
+/* ---------------- 摄像机状态---------------- */
 let camTheta = 0, camPhi = .17, camZoom = 1;
 const camTargetBase = new THREE.Vector3(0, LAYOUT.targetY, 0);
 const lookCur = camTargetBase.clone();
@@ -1094,7 +1131,6 @@ function focusCard(card){
   startFly(dest, card.group.position.clone(), 1.5, 'in', card);
   flash(.85, 620);
   burstAt(card.group.position.clone());
-  playCardVideo(card);
   document.body.classList.add('focused');
   document.getElementById('backBtn').classList.add('show');
   document.getElementById('focusHint').classList.add('show');
@@ -1102,7 +1138,6 @@ function focusCard(card){
 
 function goBack(){
   if (!focusedCard) return;
-  stopCardVideo(focusedCard);
   focusedCard = null;
   cards.forEach(c => c.focusTarget = 0);
   startFly(orbitPos(), camTargetBase.clone(), 1.2, 'out', null);
@@ -1251,10 +1286,10 @@ pickInput.addEventListener('change', () => {
   audio.src = URL.createObjectURL(f);
   audio.currentTime = 0;
   playMusic();
-  toast('已换成你的歌 ♡');
+  toast('已换成你的歌 ♪');
 });
 
-/* ---------------- 主循环 ---------------- */
+/* ---------------- 主循环---------------- */
 const clock = new THREE.Clock();
 let elapsed = 0;
 const tmpV = new THREE.Vector3();
@@ -1274,6 +1309,12 @@ function applyLayout(){
     c.group.scale.setScalar(gs);
     c.baseScale = gs;
     c.focusDist = (c.baseH * gs * 1.32) / (2 * Math.tan(Math.PI / 180 * 23));
+  });
+  const vs = LAYOUT.cardScale * .92;
+  treeVideos.forEach((t, i) => {
+    t.group.position.copy(planWorldPos(LAYOUT.vid[i]));
+    t.baseY = t.group.position.y;
+    t.group.scale.setScalar(vs);
   });
 }
 
@@ -1295,6 +1336,34 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', onResize);
 }
 [120, 520, 1200, 2400].forEach(ms => setTimeout(onResize, ms));
+
+// 树上的视频挂件（静音自动播放，用户第一次点击后放开声音）
+buildTreeVideos();
+
+function playTreeVideos(){
+  for (const t of treeVideos){
+    if (t.v.paused) { const p = t.v.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+}
+// 自动播放兜底：很多浏览器/微信里首帧加载后才会放行，多点事件重试
+['loadeddata', 'canplay', 'canplaythrough'].forEach(ev => {
+  treeVideos.forEach(t => t.v.addEventListener(ev, playTreeVideos));
+});
+document.addEventListener('visibilitychange', playTreeVideos);
+window.addEventListener('scroll', playTreeVideos, { passive: true });
+window.addEventListener('touchstart', playTreeVideos, { passive: true });
+window.addEventListener('click', playTreeVideos);
+const videoKeeper = setInterval(playTreeVideos, 1200);
+
+document.addEventListener('pointerdown', () => {
+  clearInterval(videoKeeper);
+  treeVideos.forEach(t => {
+    t.v.muted = false;
+    t.v.volume = VIDEO_VOLUME;
+    const p = t.v.play();
+    if (p && p.catch) p.catch(() => { t.v.muted = true; t.v.play().catch(() => {}); });
+  });
+}, { once: true });
 
 function animate(){
   requestAnimationFrame(animate);
@@ -1349,7 +1418,7 @@ function animate(){
     camera.lookAt(lookCur);
   }
 
-  // 卡片：入场动画 / 悬浮 / 聚焦
+  // 卡片：入场动画/ 悬浮 / 聚焦
   if (state !== 'fly') updateHover();
   for (const c of cards){
     const raw = clamp((elapsed - c.start) / c.dur, 0, 1);
@@ -1370,6 +1439,12 @@ function animate(){
     const dim = (focusedCard && focusedCard !== c) ? .16 : 1;
     c.mat.opacity = targetOpacity * dim;
     c.haloMat.opacity = (.4 + .26 * c.hv + .22 * c.focus) * dim * (0.85 + 0.15 * Math.sin(elapsed * 2 + c.phase));
+  }
+
+  // 树上视频挂件：轻微浮动+ 始终面向镜头
+  for (const t of treeVideos){
+    t.group.position.y = t.baseY + Math.sin(elapsed * .8 + t.phase) * .17;
+    t.group.quaternion.copy(camera.quaternion);
   }
 
   // 雪
