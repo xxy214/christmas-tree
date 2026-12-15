@@ -1564,6 +1564,12 @@ function animate(){
   if (state !== 'fly') updateHover();
   for (const c of cards){
     if (state === 'orbit') anchorPos(LAYOUT.plan[c.idx], c.group.position);
+    // 跟着树一起转：挂饰绕着树干慢慢摆，近大远小
+    const swy = world.rotation.y * 1.7 + c.phase;
+    if (state === 'orbit'){
+      c.group.position.x += Math.sin(swy) * 1.9;
+      c.group.position.z += (Math.cos(swy) - 1) * 1.1;
+    }
     const raw = clamp((elapsed - c.start) / c.dur, 0, 1);
     const e = c.enter(raw);
     const isHover = hoverCard === c;
@@ -1576,7 +1582,7 @@ function animate(){
     const sc = e.scale * (1 + .045 * c.hv + .12 * c.focus);
     c.inner.scale.setScalar(sc);
     c.inner.position.set(e.ox, e.oy + bob, 0);
-    c.inner.rotation.set(0, e.ry, e.rz);
+    c.inner.rotation.set(0, e.ry, e.rz + (raw >= 1 ? Math.sin(swy) * .045 : 0));
 
     const targetOpacity = raw >= 1 ? 1 : Math.min(1, raw * 2.4);
     const dim = (focusedCard && focusedCard !== c) ? .16 : 1;
@@ -1587,6 +1593,11 @@ function animate(){
   // 树上视频挂件：轻微浮动 + 始终面向镜头（树上只放封面，点开才播）
   for (const t of treeVideos){
     if (state === 'orbit') anchorPos(LAYOUT.vid[treeVideos.indexOf(t)], t.group.position);
+    const swv = world.rotation.y * 1.7 + t.phase;
+    if (state === 'orbit'){
+      t.group.position.x += Math.sin(swv) * 1.6;
+      t.group.position.z += (Math.cos(swv) - 1) * .95;
+    }
     t.group.position.y += Math.sin(elapsed * .8 + t.phase) * .17;
     t.group.quaternion.copy(camera.quaternion);
     const dim = (focusedCard || (focusedVideo && focusedVideo !== t)) ? .18 : 1;
