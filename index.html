@@ -842,19 +842,20 @@ function getPhoto(i){
 }
 
 /* ---------------- 布局 ----------------
-   卡片位置不再写死世界坐标，而是按「镜头视锥的百分比」换算成世界坐标，   这样手机竖屏 / 小窗口/ 超宽屏都不会把卡片挤出画面。   fx/fy 是屏幕水平/垂直方向的占比（±1 = 画面边缘），d 是离镜头的深度倍数 */
+   照片/视频直接“挂”在树上：用「离树心的半径 r + 高度 y + 角度 ang」定位，
+   跟着圣诞树一起转（ang 会叠加上树的旋转角），所以贴得近、转起来像挂饰。 */
 const LAYOUTS = {
   // 手机竖屏
   compact: {
-    plan: [{ fx: -.66, fy: -.40, d: .96 }, { fx: .68, fy: -.32, d: 1.06 }, { fx: -.52, fy: .46, d: .74 }],
-    vid: [{ fx: -.30, fy: -.30, d: .90 }, { fx: .32, fy: .06, d: .96 }],
-    cardScale: .72, camR: 34, targetY: 5.6
+    mount:  [{ y: 6.0, r: 3.90, ang: -.80 }, { y: 4.4, r: 4.40, ang: .80 }, { y: 2.8, r: 4.60, ang: .00 }],
+    vmount: [{ y: 7.2, r: 3.60, ang: 1.60 }, { y: 3.4, r: 4.20, ang: -1.60 }],
+    cardScale: .66, camR: 34, targetY: 5.6
   },
   // 桌面 / 横屏
   wide: {
-    plan: [{ fx: -.62, fy: -.30, d: .94 }, { fx: .64, fy: -.26, d: 1.06 }, { fx: -.46, fy: .44, d: .76 }],
-    vid: [{ fx: -.30, fy: -.26, d: .88 }, { fx: .33, fy: -.10, d: .94 }],
-    cardScale: 1.12, camR: 25.5, targetY: 5.2
+    mount:  [{ y: 6.0, r: 3.90, ang: -.80 }, { y: 4.4, r: 4.40, ang: .80 }, { y: 2.8, r: 4.60, ang: .00 }],
+    vmount: [{ y: 7.2, r: 3.60, ang: 1.60 }, { y: 3.4, r: 4.20, ang: -1.60 }],
+    cardScale: 1.02, camR: 25.5, targetY: 5.2
   }
 };
 let LAYOUT = (SIZE0.w / SIZE0.h) < .95 ? LAYOUTS.compact : LAYOUTS.wide;
@@ -876,20 +877,13 @@ function planWorldPos(p){
     .addScaledVector(right, p.fx * halfH * aspect * .9)
     .addScaledVector(up, p.fy * halfH * .9);
 }
-function cardWorldPos(i){ return planWorldPos(LAYOUT.plan[i]); }
+function cardWorldPos(i){ return treeMountPos(LAYOUT.mount[i], new THREE.Vector3()); }
 
-// 按「当前相机」把 fx/fy 屏占比换算成世界坐标：相机绕树转动时，挂件仍停在设计好的位置，不会乱飘
-const _aF = new THREE.Vector3(), _aR = new THREE.Vector3(), _aU = new THREE.Vector3();
-function anchorPos(p, out){
-  _aF.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  _aR.set(1, 0, 0).applyQuaternion(camera.quaternion);
-  _aU.set(0, 1, 0).applyQuaternion(camera.quaternion);
-  const d = LAYOUT.camR * p.d;
-  const halfH = Math.tan(camera.fov * Math.PI / 360) * d;
-  out.copy(camera.position)
-    .addScaledVector(_aF, d)
-    .addScaledVector(_aR, p.fx * halfH * (camera.aspect || 1) * .9)
-    .addScaledVector(_aU, p.fy * halfH * .9);
+// 挂在树上：世界坐标 = 绕 Y 轴按「树的当前旋转角 + 自身角度」转到对应位置
+function treeMountPos(m, out){
+  const a = m.ang + world.rotation.y;
+  out.set(Math.sin(a) * m.r, m.y, Math.cos(a) * m.r);
+  return out;
 }
 
 const cardLayer = new THREE.Group();
@@ -980,7 +974,7 @@ function buildTreeVideos(){
     vt.generateMipmaps = false;
 
     const group = new THREE.Group();
-    group.position.copy(planWorldPos(LAYOUT.vid[vi]));
+    group.position.copy(treeMountPos(LAYOUT.vmount[vi], new THREE.Vector3()));
     group.scale.setScalar(LAYOUT.cardScale * .92);
 
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.1, h * 1.55),
@@ -1474,7 +1468,7 @@ function applyLayout(){
   });
   const vs = LAYOUT.cardScale * .92;
   treeVideos.forEach((t, i) => {
-    t.group.position.copy(planWorldPos(LAYOUT.vid[i]));
+    t.group.position.copy(treeMountPos(LAYOUT.vmount[i], new THREE.Vector3()));
     t.baseY = t.group.position.y;
     t.group.scale.setScalar(vs);
     t.focusDist = (t.h * vs * 1.3) / (2 * Math.tan(Math.PI / 180 * 23));
@@ -1551,8 +1545,7 @@ function animate(){
     const base = obj.group.position;
     const dist = obj.focusDist;
     const dir = camera.position.clone().sub(base).normalize();
-    const breathe = Math.sin(elapsed * .9) * .06;
-    tmpV.copy(base).add(dir.multiplyScalar(dist + breathe));
+    tmpV.copy(base).add(dir.multiplyScalar(dist));
     camera.position.lerp(tmpV, 1 - Math.exp(-dt * 3));
     lookCur.lerp(base, 1 - Math.exp(-dt * 3));
     camera.lookAt(lookCur);
@@ -1563,7 +1556,7 @@ function animate(){
   // 卡片：入场动画/ 悬浮 / 聚焦
   if (state !== 'fly') updateHover();
   for (const c of cards){
-    if (state === 'orbit') anchorPos(LAYOUT.plan[c.idx], c.group.position);
+    if (state === 'orbit') treeMountPos(LAYOUT.mount[c.idx], c.group.position);
     const raw = clamp((elapsed - c.start) / c.dur, 0, 1);
     const e = c.enter(raw);
     const isHover = hoverCard === c;
@@ -1572,7 +1565,7 @@ function animate(){
 
     c.group.quaternion.copy(camera.quaternion);
 
-    const bob = raw >= 1 ? Math.sin(elapsed * .85 + c.phase) * .13 : 0;
+    const bob = (raw >= 1 && state === 'orbit') ? Math.sin(elapsed * .85 + c.phase) * .13 : 0;
     const sc = e.scale * (1 + .045 * c.hv + .12 * c.focus);
     c.inner.scale.setScalar(sc);
     c.inner.position.set(e.ox, e.oy + bob, 0);
@@ -1586,8 +1579,10 @@ function animate(){
 
   // 树上视频挂件：轻微浮动 + 始终面向镜头（树上只放封面，点开才播）
   for (const t of treeVideos){
-    if (state === 'orbit') anchorPos(LAYOUT.vid[treeVideos.indexOf(t)], t.group.position);
-    t.group.position.y += Math.sin(elapsed * .8 + t.phase) * .17;
+    if (state === 'orbit'){
+      treeMountPos(LAYOUT.vmount[treeVideos.indexOf(t)], t.group.position);
+      t.group.position.y += Math.sin(elapsed * .8 + t.phase) * .17;
+    }
     t.group.quaternion.copy(camera.quaternion);
     const dim = (focusedCard || (focusedVideo && focusedVideo !== t)) ? .18 : 1;
     t.frameMat.opacity = dim;
