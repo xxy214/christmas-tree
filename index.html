@@ -188,7 +188,7 @@
   <div class="hud">
     <h1>Merry Christmas</h1>
     <p class="sub">天天开心</p>
-    <p class="hint">轻点照片 · 一起穿过星光</p>
+    <p class="hint">轻点照片或视频 · 一起穿过星光</p>
   </div>
 
   <div id="focusHint">轻点空白处 · 回到树下</div>
@@ -563,9 +563,9 @@ const CARD_URLS = [
 const VIDEO_VOLUME = .45;
 const TREE_VIDEOS = [
   { url: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WMyGbfCqBoOvaHxaON1cZOXnnWb',
-    w: 3.05, phase: 0 },
+    w: 2.75, phase: 0 },
   { url: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UXKmbqhL7og0TwxcaxKcDc2gnGh',
-    w: 2.8, phase: 1.9 }
+    w: 2.55, phase: 1.9 }
 ];
 const VIDEO_ASPECT = .64;   // 挂件宽高比（接近竖屏视频，少裁切）
 function roundedMaskTexture(w, h, r){
@@ -846,14 +846,14 @@ function getPhoto(i){
 const LAYOUTS = {
   // 手机竖屏
   compact: {
-    plan: [{ fx: -.66, fy: .40, d: .96 }, { fx: .68, fy: .32, d: 1.06 }, { fx: -.52, fy: -.46, d: .74 }],
-    vid: [{ fx: -.30, fy: .30, d: .90 }, { fx: .32, fy: -.06, d: .96 }],
+    plan: [{ fx: -.68, fy: .37, d: .92 }, { fx: .66, fy: .30, d: 1.02 }, { fx: -.62, fy: -.505, d: .95 }],
+    vid: [{ fx: .66, fy: -.443, d: .95 }, { fx: .02, fy: -.574, d: 1.08 }],
     cardScale: .72, camR: 34, targetY: 5.6
   },
   // 桌面 / 横屏
   wide: {
-    plan: [{ fx: -.62, fy: .30, d: .94 }, { fx: .64, fy: .26, d: 1.06 }, { fx: -.46, fy: -.44, d: .76 }],
-    vid: [{ fx: -.30, fy: .26, d: .88 }, { fx: .33, fy: -.10, d: .94 }],
+    plan: [{ fx: -.66, fy: .317, d: .94 }, { fx: .66, fy: .286, d: 1.04 }, { fx: -.60, fy: -.413, d: .92 }],
+    vid: [{ fx: .62, fy: -.381, d: .94 }, { fx: .04, fy: -.476, d: 1.06 }],
     cardScale: 1.12, camR: 25.5, targetY: 5.2
   }
 };
@@ -877,6 +877,20 @@ function planWorldPos(p){
     .addScaledVector(up, p.fy * halfH * .9);
 }
 function cardWorldPos(i){ return planWorldPos(LAYOUT.plan[i]); }
+
+// 按「当前相机」把 fx/fy 屏占比换算成世界坐标：相机绕树转动时，挂件仍停在设计好的位置，不会乱飘
+const _aF = new THREE.Vector3(), _aR = new THREE.Vector3(), _aU = new THREE.Vector3();
+function anchorPos(p, out){
+  _aF.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  _aR.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  _aU.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  const d = LAYOUT.camR * p.d;
+  const halfH = Math.tan(camera.fov * Math.PI / 360) * d;
+  out.copy(camera.position)
+    .addScaledVector(_aF, d)
+    .addScaledVector(_aR, p.fx * halfH * (camera.aspect || 1) * .9)
+    .addScaledVector(_aU, p.fy * halfH * .9);
+}
 
 const cardLayer = new THREE.Group();
 scene.add(cardLayer);
@@ -978,11 +992,25 @@ function buildTreeVideos(){
     group.add(halo);
 
     const vw = w * .76, vh = h * .845;
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(w * .80, h * .87),
+      new THREE.MeshBasicMaterial({ map: VID_BACK, transparent: true, depthWrite: false }));
+    back.position.z = -.002;
+    group.add(back);
+
     const vmesh = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh),
       new THREE.MeshBasicMaterial({
         map: vt, alphaMap: roundedMaskTexture(432, 638, 42), transparent: true, depthWrite: false
       }));
+    vmesh.visible = false;   // 只有真正播放时才显示实时画面
     group.add(vmesh);
+
+    // 封面（截下来的第一帧；截不到就退到底色）
+    const poster = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh),
+      new THREE.MeshBasicMaterial({
+        map: VID_BACK, alphaMap: roundedMaskTexture(432, 638, 42), transparent: true, depthWrite: false
+      }));
+    poster.position.z = -.001;
+    group.add(poster);
 
     const frameTex = makeMiniFrameTexture(512, 800, 26, 46);
     const frame = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
@@ -1003,16 +1031,31 @@ function buildTreeVideos(){
       if (va > pa){ const s = pa / va; vt.repeat.set(s, 1); vt.offset.set((1 - s) / 2, 0); }
       else { const s = va / pa; vt.repeat.set(1, s); vt.offset.set(0, (1 - s) / 2); }
     });
-    // 停在第 0 帧当封面：不播、不出声
-    v.addEventListener('loadeddata', () => {
-      try { v.currentTime = .001; } catch (e) {}
+    // 抓一帧当封面：静音试播极短时间，画到 canvas 后立刻暂停
+    const grabPoster = () => {
+      if (!v.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); } catch (e) { return; }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      poster.material.map = tex;
+      poster.material.needsUpdate = true;
+      try { v.pause(); v.currentTime = .001; } catch (e) {}
       vt.needsUpdate = true;
-    });
+    };
+    v.addEventListener('loadeddata', () => {
+      if (!v.videoWidth){ return; }
+      const p = v.play();
+      if (p && p.then) p.then(() => setTimeout(grabPoster, 260)).catch(() => grabPoster());
+      else setTimeout(grabPoster, 260);
+    }, { once: true });
 
     cardLayer.add(group);
     const tv = {
-      group, v, vt, frame, vmesh, badge, halo, w, h,
-      frameMat: frame.material, vmat: vmesh.material, haloMat: halo.material,
+      group, v, vt, frame, vmesh, badge, halo, back, poster, w, h,
+      frameMat: frame.material, vmat: vmesh.material, haloMat: halo.material, backMat: back.material,
+      posterMat: poster.material,
       baseY: group.position.y, phase: cfg.phase || 0, focusTarget: 0, playing: false,
       focusDist: 0
     };
@@ -1034,6 +1077,29 @@ const PLAY_BADGE = (() => {
   g.beginPath(); g.arc(128, 128, 88, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff';
   g.beginPath(); g.moveTo(104, 82); g.lineTo(104, 174); g.lineTo(182, 128); g.closePath(); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+
+// 视频还没出画面时的底色（避免整块发黑）
+const VID_BACK = (() => {
+  const c = document.createElement('canvas');
+  c.width = 360; c.height = 560;
+  const g = c.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 0, 560);
+  lg.addColorStop(0, '#4a1c3c');
+  lg.addColorStop(.55, '#2a0e24');
+  lg.addColorStop(1, '#170713');
+  g.fillStyle = lg;
+  roundRect(g, 0, 0, 360, 560, 34);
+  g.fill();
+  const rg = g.createRadialGradient(180, 250, 10, 180, 250, 300);
+  rg.addColorStop(0, 'rgba(255,150,205,.34)');
+  rg.addColorStop(1, 'rgba(255,150,205,0)');
+  g.fillStyle = rg;
+  roundRect(g, 0, 0, 360, 560, 34);
+  g.fill();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -1194,6 +1260,8 @@ function focusVideo(t){
 
 function startVideo(t){
   if (!t) return;
+  t.poster.visible = false;
+  t.vmesh.visible = true;
   t.v.muted = false;
   t.v.volume = VIDEO_VOLUME;
   try { t.v.currentTime = 0; } catch (e) {}
@@ -1207,7 +1275,8 @@ function stopVideo(t){
   try { t.v.pause(); t.v.currentTime = .001; } catch (e) {}
   t.v.muted = true;
   t.playing = false;
-  t.vt.needsUpdate = true;
+  t.vmesh.visible = false;
+  t.poster.visible = true;
   bgmDuck(false);
 }
 
@@ -1494,6 +1563,7 @@ function animate(){
   // 卡片：入场动画/ 悬浮 / 聚焦
   if (state !== 'fly') updateHover();
   for (const c of cards){
+    if (state === 'orbit') anchorPos(LAYOUT.plan[c.idx], c.group.position);
     const raw = clamp((elapsed - c.start) / c.dur, 0, 1);
     const e = c.enter(raw);
     const isHover = hoverCard === c;
@@ -1516,11 +1586,14 @@ function animate(){
 
   // 树上视频挂件：轻微浮动 + 始终面向镜头（树上只放封面，点开才播）
   for (const t of treeVideos){
-    t.group.position.y = t.baseY + Math.sin(elapsed * .8 + t.phase) * .17;
+    if (state === 'orbit') anchorPos(LAYOUT.vid[treeVideos.indexOf(t)], t.group.position);
+    t.group.position.y += Math.sin(elapsed * .8 + t.phase) * .17;
     t.group.quaternion.copy(camera.quaternion);
     const dim = (focusedCard || (focusedVideo && focusedVideo !== t)) ? .18 : 1;
     t.frameMat.opacity = dim;
     t.vmat.opacity = dim;
+    t.backMat.opacity = dim;
+    t.posterMat.opacity = dim;
     t.haloMat.opacity = .4 * dim;
     t.badge.visible = !focusedCard && focusedVideo !== t;
   }
