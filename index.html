@@ -563,9 +563,9 @@ const CARD_URLS = [
 const VIDEO_VOLUME = .45;
 const TREE_VIDEOS = [
   { url: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WMyGbfCqBoOvaHxaON1cZOXnnWb',
-    w: 2.75, phase: 0 },
+    w: 3.05, phase: 0 },
   { url: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UXKmbqhL7og0TwxcaxKcDc2gnGh',
-    w: 2.55, phase: 1.9 }
+    w: 2.8, phase: 1.9 }
 ];
 const VIDEO_ASPECT = .64;   // 挂件宽高比（接近竖屏视频，少裁切）
 function roundedMaskTexture(w, h, r){
@@ -844,16 +844,16 @@ function getPhoto(i){
 /* ---------------- 布局 ----------------
    卡片位置不再写死世界坐标，而是按「镜头视锥的百分比」换算成世界坐标，   这样手机竖屏 / 小窗口/ 超宽屏都不会把卡片挤出画面。   fx/fy 是屏幕水平/垂直方向的占比（±1 = 画面边缘），d 是离镜头的深度倍数 */
 const LAYOUTS = {
-  // 手机竖屏（照片/视频都挂在树上，围着树冠错落分布）
+  // 手机竖屏
   compact: {
-    plan: [{ fx: -.32, fy: .08, d: .95 }, { fx: .33, fy: -.06, d: 1.00 }, { fx: -.14, fy: -.25, d: 1.02 }],
-    vid: [{ fx: .25, fy: -.40, d: .98 }, { fx: -.43, fy: -.45, d: 1.02 }],
+    plan: [{ fx: -.66, fy: -.40, d: .96 }, { fx: .68, fy: -.32, d: 1.06 }, { fx: -.52, fy: .46, d: .74 }],
+    vid: [{ fx: -.30, fy: -.30, d: .90 }, { fx: .32, fy: .06, d: .96 }],
     cardScale: .72, camR: 34, targetY: 5.6
   },
   // 桌面 / 横屏
   wide: {
-    plan: [{ fx: -.32, fy: .08, d: .95 }, { fx: .33, fy: -.06, d: 1.00 }, { fx: -.14, fy: -.25, d: 1.02 }],
-    vid: [{ fx: .25, fy: -.40, d: .98 }, { fx: -.43, fy: -.45, d: 1.02 }],
+    plan: [{ fx: -.62, fy: -.30, d: .94 }, { fx: .64, fy: -.26, d: 1.06 }, { fx: -.46, fy: .44, d: .76 }],
+    vid: [{ fx: -.30, fy: -.26, d: .88 }, { fx: .33, fy: -.10, d: .94 }],
     cardScale: 1.12, camR: 25.5, targetY: 5.2
   }
 };
@@ -1019,7 +1019,7 @@ function buildTreeVideos(){
     group.add(frame);
 
     // 中间的播放小图标（聚焦播放时隐藏）
-    const badge = new THREE.Mesh(new THREE.PlaneGeometry(w * .34, w * .34),
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(w * .28, w * .28),
       new THREE.MeshBasicMaterial({ map: PLAY_BADGE, transparent: true, depthWrite: false }));
     badge.position.z = .012;
     group.add(badge);
@@ -1564,12 +1564,6 @@ function animate(){
   if (state !== 'fly') updateHover();
   for (const c of cards){
     if (state === 'orbit') anchorPos(LAYOUT.plan[c.idx], c.group.position);
-    // 跟着树一起转：挂饰绕着树干慢慢摆，近大远小
-    const swy = world.rotation.y * 1.7 + c.phase;
-    if (state === 'orbit'){
-      c.group.position.x += Math.sin(swy) * 1.9;
-      c.group.position.z += (Math.cos(swy) - 1) * 1.1;
-    }
     const raw = clamp((elapsed - c.start) / c.dur, 0, 1);
     const e = c.enter(raw);
     const isHover = hoverCard === c;
@@ -1582,7 +1576,7 @@ function animate(){
     const sc = e.scale * (1 + .045 * c.hv + .12 * c.focus);
     c.inner.scale.setScalar(sc);
     c.inner.position.set(e.ox, e.oy + bob, 0);
-    c.inner.rotation.set(0, e.ry, e.rz + (raw >= 1 ? Math.sin(swy) * .045 : 0));
+    c.inner.rotation.set(0, e.ry, e.rz);
 
     const targetOpacity = raw >= 1 ? 1 : Math.min(1, raw * 2.4);
     const dim = (focusedCard && focusedCard !== c) ? .16 : 1;
@@ -1593,11 +1587,6 @@ function animate(){
   // 树上视频挂件：轻微浮动 + 始终面向镜头（树上只放封面，点开才播）
   for (const t of treeVideos){
     if (state === 'orbit') anchorPos(LAYOUT.vid[treeVideos.indexOf(t)], t.group.position);
-    const swv = world.rotation.y * 1.7 + t.phase;
-    if (state === 'orbit'){
-      t.group.position.x += Math.sin(swv) * 1.6;
-      t.group.position.z += (Math.cos(swv) - 1) * .95;
-    }
     t.group.position.y += Math.sin(elapsed * .8 + t.phase) * .17;
     t.group.quaternion.copy(camera.quaternion);
     const dim = (focusedCard || (focusedVideo && focusedVideo !== t)) ? .18 : 1;
