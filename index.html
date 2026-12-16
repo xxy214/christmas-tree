@@ -538,6 +538,17 @@ function heartData(){
 }
 const heartPts = makePoints(heartData(), { scale: 52, grow: 0 });
 world.add(heartPts);
+// 树顶爱心的点击热区（不可见，跟着树一起转）
+heartPts.geometry.computeBoundingBox();
+const heartCenter = new THREE.Vector3();
+heartPts.geometry.boundingBox.getCenter(heartCenter);
+const heartHit = new THREE.Mesh(
+  new THREE.SphereGeometry(1.8, 10, 8),
+  new THREE.MeshBasicMaterial({ visible: false, depthWrite: false })
+);
+heartHit.position.copy(heartCenter);
+heartHit.userData.heart = true;
+world.add(heartHit);
 
 /* ---------------- 雪 & 前景光斑 ---------------- */
 const SNOW_N = Math.round(760 * Q);
@@ -576,6 +587,60 @@ timed.push(snowMat);
 const snow = new THREE.Points(snowGeo, snowMat);
 snow.frustumCulled = false;
 scene.add(snow);
+
+/* ---------------- 点击树顶爱心：粉色雪花飘落 4 秒 ---------------- */
+const PSNOW_N = Math.round(1250 * Q);
+const pSnowPos = new Float32Array(PSNOW_N * 3);
+const pSnowCol = new Float32Array(PSNOW_N * 3);
+const pSnowSize = new Float32Array(PSNOW_N);
+const pSnowPhase = new Float32Array(PSNOW_N);
+const pSnowVel = new Float32Array(PSNOW_N);
+for (let i = 0; i < PSNOW_N; i++){
+  pSnowPos[i * 3] = rnd(-14.5, 14.5);
+  pSnowPos[i * 3 + 1] = rnd(6, 20);
+  pSnowPos[i * 3 + 2] = rnd(-11, 13);
+  const w = rnd(.55, .92);
+  pSnowCol[i * 3] = 1; pSnowCol[i * 3 + 1] = w * .72; pSnowCol[i * 3 + 2] = .78 + w * .22;
+  pSnowSize[i] = rnd(2.0, 4.4);
+  pSnowPhase[i] = Math.random() * Math.PI * 2;
+  pSnowVel[i] = rnd(.7, 1.5);
+}
+const pSnowGeo = new THREE.BufferGeometry();
+pSnowGeo.setAttribute('position', new THREE.BufferAttribute(pSnowPos, 3));
+pSnowGeo.setAttribute('aColor', new THREE.BufferAttribute(pSnowCol, 3));
+pSnowGeo.setAttribute('aSize', new THREE.BufferAttribute(pSnowSize, 1));
+pSnowGeo.setAttribute('aPhase', new THREE.BufferAttribute(pSnowPhase, 1));
+const pSnowGrow = new Float32Array(PSNOW_N).fill(1);
+pSnowGeo.setAttribute('aGrow', new THREE.BufferAttribute(pSnowGrow, 1));
+const pSnowMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() },
+    uScale: { value: 52 }, uOpacity: { value: 0 }, uGrow: { value: 1 }
+  },
+  vertexShader: VERT, fragmentShader: FRAG,
+  transparent: true, depthWrite: false, ...ADDITIVE
+});
+timed.push(pSnowMat);
+const pSnow = new THREE.Points(pSnowGeo, pSnowMat);
+pSnow.frustumCulled = false;
+pSnow.visible = false;
+scene.add(pSnow);
+let pSnowT = -1;   // 本次粉色雪花的开始时间
+const PSNOW_DUR = 5.2;
+function pinkSnowStart(){
+  pSnowT = elapsed;
+  pSnow.visible = true;
+  const pp = pSnowGeo.attributes.position.array;
+  for (let i = 0; i < PSNOW_N; i++){
+    pp[i * 3] = rnd(-14.5, 14.5);
+    pp[i * 3 + 1] = rnd(8, 21);
+    pp[i * 3 + 2] = rnd(-11, 13);
+    pSnowVel[i] = rnd(.7, 1.5);
+  }
+  pSnowGeo.attributes.position.needsUpdate = true;
+  // 爱心开始"砰—砰"慢跳
+  heartPts.userData.beatT = elapsed;
+}
 
 // 前景大光斑
 const bokehs = [];
@@ -1547,7 +1612,10 @@ function pickAt(cx, cy){
     -((cy - rc.top) / rc.height) * 2 + 1
   );
   raycaster.setFromCamera(ndc, camera);
-  // 先看天空的情话星星（点一下有光波）
+  // 先看树顶爱心（点一下下 4 秒粉色雪）
+  const hh = raycaster.intersectObject(heartHit, false);
+  if (hh.length && elapsed > 4.5){ pinkSnowStart(); return; }
+  // 再看天空的情话星星（点一下有光波）
   if (elapsed > 8.6){
     const shits = raycaster.intersectObjects(loveStars, false);
     if (shits.length){ pulseStar(shits[0].object); return; }
@@ -1565,8 +1633,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (focusedCard || focusedVideo)) goBack();
 });
 
-/* ---------------- 音乐 ---------------- */
-const AUDIO_URL = 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WOGmbCgsDoJAcbx9DcSc8lUenSh';
+/* ---------------- 音乐 ---------------- */const AUDIO_URL = 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WOGmbCgsDoJAcbx9DcSc8lUenSh';
 const audio = new Audio();
 audio.src = AUDIO_URL;
 audio.loop = true;
@@ -1824,10 +1891,21 @@ function animate(){
   // 开场：星光自下旋转升起 → 聚成树 → 顶部爱心合成 → 照片缓缓出现
   treePts.material.uniforms.uGrow.value = clamp((elapsed - IN0.tree) / IN0.treeDur, 0, 1);
   heartPts.material.uniforms.uGrow.value = clamp((elapsed - IN0.heart) / IN0.heartDur, 0, 1);
-  // 爱心：轻轻跳动 + 微微起伏，更有生命感
-  const hb = 1 + .035 * Math.sin(elapsed * 1.7) + .015 * Math.sin(elapsed * 4.3);
+  // 爱心：轻轻跳动 + 微微起伏；被点到时变成"砰—砰"的慢心跳
+  const beatT = heartPts.userData.beatT;
+  let beat = 0;
+  if (beatT !== undefined && elapsed >= beatT){
+    const bp = elapsed - beatT;
+    if (bp < 5.4){
+      const TH = 1.7;                        // 一次心跳周期（慢）
+      const bump = (t) => (t >= 0 && t < .36) ? Math.sin(Math.PI * t / .36) : 0;
+      const q = bp % TH;
+      beat = Math.max(bump(q), .62 * bump(q - .42)) * clamp(1 - (bp - 4.4) / 1.0, 0, 1);
+    }
+  }
+  const hb = 1 + .035 * Math.sin(elapsed * 1.7) + .015 * Math.sin(elapsed * 4.3) + beat * .11;
   heartPts.scale.setScalar(hb);
-  heartPts.position.y = Math.sin(elapsed * .9) * .12;
+  heartPts.position.y = Math.sin(elapsed * .9) * .12;   // 只原地鼓动，不上下跳
   heartPts.rotation.z = Math.sin(elapsed * .6) * .03;
   stars.material.uniforms.uGrow.value = clamp((elapsed - IN0.stars) / IN0.starsDur, 0, 1);
   ground.material.uniforms.uGrow.value = clamp((elapsed - IN0.ground) / 2.2, 0, 1);
@@ -1992,6 +2070,30 @@ function animate(){
     }
   }
   snowGeo.attributes.position.needsUpdate = true;
+
+  // 点爱心后的粉色雪花：慢慢飘落，持续 4 秒后淡出
+  if (pSnowT >= 0){
+    const age = elapsed - pSnowT;
+    if (age >= PSNOW_DUR + 1.1){
+      pSnowT = -1;
+      pSnow.visible = false;
+      pSnowMat.uniforms.uOpacity.value = 0;
+    } else {
+      const pp = pSnowGeo.attributes.position.array;
+      for (let i = 0; i < PSNOW_N; i++){
+        pp[i * 3 + 1] -= pSnowVel[i] * dt;
+        pp[i * 3] += Math.sin(elapsed * .9 + pSnowPhase[i]) * dt * .42;
+        pp[i * 3 + 2] += Math.cos(elapsed * .7 + pSnowPhase[i]) * dt * .3;
+        if (pp[i * 3 + 1] < -2.4){
+          pp[i * 3 + 1] = age < PSNOW_DUR ? rnd(14, 22) : rnd(18, 26);
+        }
+      }
+      pSnowGeo.attributes.position.needsUpdate = true;
+      const inK = clamp(age / .35, 0, 1);
+      const outK = age > PSNOW_DUR ? clamp(1 - (age - PSNOW_DUR) / 1.0, 0, 1) : 1;
+      pSnowMat.uniforms.uOpacity.value = .95 * Math.min(inK, outK);
+    }
+  }
 
   // 光斑
   for (const s of bokehs){
