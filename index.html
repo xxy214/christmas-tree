@@ -529,7 +529,7 @@ function heartData(){
     if (f > 0) continue;
     pos.push(x * .72, TREE_H + .1 + (y + 1.05) * .62, rnd(-.16, .16));
     const t = Math.random();
-    col.push(1, .42 + .45 * t, .66 + .32 * t);
+    col.push(1, .16 + .24 * t, .46 + .26 * t);
     size.push(rnd(1.1, 2.6));
     phase.push(Math.random() * Math.PI * 2);
   }
@@ -667,6 +667,9 @@ function makeMiniFrameTexture(W, H, pad, bw){
   g.fill();
   g.globalCompositeOperation = 'source-over';
 
+  // 左上角心形挂饰
+  drawCharm(g, pad + 24, pad + 8, 46);
+
   return new THREE.CanvasTexture(c);
 }
 
@@ -706,6 +709,52 @@ function heartPath(g, cx, cy, s){
   g.bezierCurveTo(cx - s * 1.25, cy - s * .15, cx - s * .55, cy - s * .95, cx, cy - s * .32);
   g.bezierCurveTo(cx + s * .55, cy - s * .95, cx + s * 1.25, cy - s * .15, cx, cy + s * .72);
   g.closePath();
+}
+
+// 左上角的心形挂饰：细绳勾在框角，心往下垂（直接画进相框纹理）
+function drawCharm(g, x, y, s){
+  g.save();
+  // 细绳
+  g.strokeStyle = 'rgba(255,226,244,.95)';
+  g.lineWidth = s * .10;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(x + s * .58, y - s * .82);
+  g.bezierCurveTo(x + s * .58, y - s * .34, x + s * .12, y - s * .30, x + s * .02, y + s * .06);
+  g.stroke();
+  // 光晕
+  const glow = g.createRadialGradient(x, y + s * .62, s * .1, x, y + s * .62, s * 1.6);
+  glow.addColorStop(0, 'rgba(255,120,190,.55)');
+  glow.addColorStop(1, 'rgba(255,120,190,0)');
+  g.fillStyle = glow;
+  g.beginPath(); g.arc(x, y + s * .62, s * 1.6, 0, Math.PI * 2); g.fill();
+  // 心
+  const hg = g.createLinearGradient(x - s, y, x + s, y + s * 1.6);
+  hg.addColorStop(0, '#ffe6f4');
+  hg.addColorStop(.34, '#ff9fd3');
+  hg.addColorStop(1, '#ff4fa3');
+  g.fillStyle = hg;
+  heartPath(g, x, y + s * .62, s);
+  g.fill();
+  g.lineWidth = s * .1;
+  g.strokeStyle = 'rgba(255,255,255,.95)';
+  heartPath(g, x, y + s * .62, s);
+  g.stroke();
+  // 高光
+  g.fillStyle = 'rgba(255,255,255,.8)';
+  g.beginPath();
+  g.ellipse(x - s * .34, y + s * .34, s * .22, s * .13, -.55, 0, Math.PI * 2);
+  g.fill();
+  // 小星
+  g.fillStyle = 'rgba(255,250,253,.95)';
+  const sx = x + s * .82, sy = y + s * 1.24, r = s * .2;
+  g.beginPath();
+  g.moveTo(sx, sy - r); g.quadraticCurveTo(sx + r * .3, sy - r * .3, sx + r, sy);
+  g.quadraticCurveTo(sx + r * .3, sy + r * .3, sx, sy + r);
+  g.quadraticCurveTo(sx - r * .3, sy + r * .3, sx - r, sy);
+  g.quadraticCurveTo(sx - r * .3, sy - r * .3, sx, sy - r);
+  g.fill();
+  g.restore();
 }
 
 // 画一张卡通相框（含照片），返回纹理
@@ -848,6 +897,9 @@ function makeCardTexture(img){
   roundRect(g, pad + 2, pad + 2, W - pad * 2 - 4, H - pad * 2 - 4, R);
   g.stroke();
 
+  // 左上角心形挂饰（挂照片）
+  drawCharm(g, pad + 42, pad + 8, 86);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -890,15 +942,15 @@ const IN0 = { tree: .45, treeDur: 5.0, heart: 4.2, heartDur: 2.1, stars: .7, sta
 const LAYOUTS = {
   // 手机竖屏
   compact: {
-    mount:  [{ y: 6.0, r: 3.90, ang: -.80 }, { y: 4.4, r: 4.40, ang: .80 }, { y: 2.8, r: 4.60, ang: .00 }],
-    vmount: [{ y: 7.2, r: 3.60, ang: 1.60 }, { y: 3.4, r: 4.20, ang: -1.60 }],
-    cardScale: .66, camR: 34, targetY: 5.6
+    mount:  [{ y: 6.0, r: 3.00, ang: -.80 }, { y: 4.4, r: 3.45, ang: .80 }, { y: 2.8, r: 3.65, ang: .00 }],
+    vmount: [{ y: 7.2, r: 2.85, ang: 1.60 }, { y: 3.4, r: 3.30, ang: -1.60 }],
+    cardScale: .58, camR: 34, targetY: 5.6
   },
   // 桌面 / 横屏
   wide: {
-    mount:  [{ y: 6.0, r: 3.90, ang: -.80 }, { y: 4.4, r: 4.40, ang: .80 }, { y: 2.8, r: 4.60, ang: .00 }],
-    vmount: [{ y: 7.2, r: 3.60, ang: 1.60 }, { y: 3.4, r: 4.20, ang: -1.60 }],
-    cardScale: 1.02, camR: 25.5, targetY: 5.2
+    mount:  [{ y: 6.0, r: 3.00, ang: -.80 }, { y: 4.4, r: 3.45, ang: .80 }, { y: 2.8, r: 3.65, ang: .00 }],
+    vmount: [{ y: 7.2, r: 2.85, ang: 1.60 }, { y: 3.4, r: 3.30, ang: -1.60 }],
+    cardScale: .88, camR: 25.5, targetY: 5.2
   }
 };
 let LAYOUT = (SIZE0.w / SIZE0.h) < .95 ? LAYOUTS.compact : LAYOUTS.wide;
@@ -932,10 +984,91 @@ function treeMountPos(m, out){
 const cardLayer = new THREE.Group();
 scene.add(cardLayer);
 
+/* ---------------- 星光汇聚成相框轮廓 ---------------- */
+const ASM_VERT = `
+  attribute vec3 aTarget;
+  attribute vec3 aStart;
+  attribute float aSize;
+  attribute float aPhase;
+  attribute vec3 aColor;
+  uniform float uP, uTime, uPR, uScale;
+  varying vec3 vColor;
+  varying float vA;
+  void main(){
+    vColor = aColor;
+    float e = uP * uP * (3.0 - 2.0 * uP);
+    vec3 p = mix(aStart, aTarget, e);
+    float ang = (1.0 - e) * (1.7 + aPhase * 0.35);
+    float ca = cos(ang), sa = sin(ang);
+    p.xy = mat2(ca, -sa, sa, ca) * p.xy;
+    vA = smoothstep(0.0, 0.10, uP) * (1.0 - smoothstep(0.74, 1.0, uP));
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    float tw = 0.7 + 0.3 * sin(uTime * 2.0 + aPhase);
+    float d = max(1.0, -mv.z);
+    gl_PointSize = aSize * tw * uScale * uPR / d;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+function makeAssembleField(w, h, count){
+  const N = count;
+  const target = new Float32Array(N * 3);
+  const start = new Float32Array(N * 3);
+  const size = new Float32Array(N);
+  const phase = new Float32Array(N);
+  const col = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++){
+    let x, y, border = 0;
+    if (Math.random() < .74){
+      // 贴着矩形边框采样（形成相框轮廓）
+      const a = Math.random() * Math.PI * 2;
+      const cx = Math.cos(a), cy = Math.sin(a);
+      const k = 1 / Math.max(Math.abs(cx) / (w * .5), Math.abs(cy) / (h * .5));
+      const rr = k * (.90 + Math.random() * .14);
+      x = cx * rr; y = cy * rr; border = 1;
+    } else {
+      x = (Math.random() - .5) * w * .9;
+      y = (Math.random() - .5) * h * .9;
+    }
+    target[i * 3] = x; target[i * 3 + 1] = y; target[i * 3 + 2] = 0;
+    const a2 = Math.random() * Math.PI * 2, rr2 = 4.5 + Math.random() * 6.5;
+    start[i * 3] = Math.cos(a2) * rr2 * 1.15;
+    start[i * 3 + 1] = y * .8 + (Math.random() - .5) * 9;
+    start[i * 3 + 2] = Math.sin(a2) * rr2 * .7;
+    size[i] = border ? rnd(1.0, 2.1) : rnd(.4, 1.0);
+    phase[i] = Math.random() * Math.PI * 2;
+    col[i * 3] = 1; col[i * 3 + 1] = rnd(.55, .88); col[i * 3 + 2] = rnd(.80, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(target, 3));
+  g.setAttribute('aTarget', new THREE.BufferAttribute(target, 3));
+  g.setAttribute('aStart', new THREE.BufferAttribute(start, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() },
+      uScale: { value: 46 }, uP: { value: 0 }
+    },
+    vertexShader: ASM_VERT,
+    fragmentShader: FRAG,
+    transparent: true, depthWrite: false, depthTest: true,
+    blending: THREE.AdditiveBlending
+  });
+  timed.push(m);
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false;
+  return pts;
+}
+
 const cards = [];
 const CARD_W = 3.5, CARD_H = 4.67;
+// 所有照片/视频统一出场：星光汇聚成轮廓 → 画面在星光中浮现（不再旋转/弹跳）
+const starEntry = (s) => {
+  const e = easeOutCubic(s);
+  return { scale: .9 + .1 * e, ry: 0, rz: 0, ox: 0, oy: 0 };
+};
 const cardEntries = [
-  // ① 旋转弹出
   (s) => {
     const e = easeOutBack(s);
     return { scale: e, ry: (1 - e) * Math.PI * 2, rz: (1 - e) * .26, ox: 0, oy: 0 };
@@ -951,6 +1084,7 @@ const cardEntries = [
     return { scale: .58 + .42 * e, ry: (1 - e) * 1.1, rz: (1 - e) * -.5, ox: (1 - e) * -7, oy: 0 };
   }
 ];
+cardEntries[0] = starEntry; cardEntries[1] = starEntry; cardEntries[2] = starEntry;
 
 function makeCard(idx, img){
   const tex = makeCardTexture(img);
@@ -977,12 +1111,17 @@ function makeCard(idx, img){
   const gs = LAYOUT.cardScale * (small ? .9 : 1);
   group.scale.setScalar(gs);
   group.add(inner);
+
+  // 星光汇聚成相框形状
+  const field = makeAssembleField(w, h, small ? 300 : 430);
+  group.add(field);
+
   cardLayer.add(group);
 
   const card = {
-    idx, group, inner, mesh, mat, halo, haloMat, small, baseH: h, baseScale: gs,
+    idx, group, inner, mesh, mat, halo, haloMat, small, baseH: h, baseScale: gs, field,
     focusDist: (h * gs * 1.32) / (2 * Math.tan(Math.PI / 180 * 23)),
-    start: IN0.cards + .15 + idx * .32, dur: 1.35,
+    start: IN0.cards + 1.35 + idx * .95, dur: 1.35,
     phase: idx * 2.1, hv: 0, focus: 0, focusTarget: 0,
     enter: cardEntries[idx], opacity: 1
   };
@@ -1089,8 +1228,12 @@ function buildTreeVideos(){
     }, { once: true });
 
     cardLayer.add(group);
+    // 星光汇聚成视频挂件的形状
+    const vfield = makeAssembleField(w, h, 380);
+    group.add(vfield);
     const tv = {
-      group, v, vt, frame, vmesh, badge, halo, back, poster, w, h,
+      group, v, vt, frame, vmesh, badge, halo, back, poster, w, h, field: vfield,
+      start: IN0.cards + .55 + vi * .85,
       frameMat: frame.material, vmat: vmesh.material, haloMat: halo.material, backMat: back.material,
       posterMat: poster.material,
       baseY: group.position.y, phase: cfg.phase || 0, focusTarget: 0, playing: false,
@@ -1549,48 +1692,56 @@ if (window.visualViewport) {
 // 树上的视频挂件：树上只静态显示首帧，点开才播放（见 focusVideo / startVideo）
 buildTreeVideos();
 
-/* ---------------- 天空里 5 颗写情话的星星 ---------------- */
-function makeLoveStarTexture(text){
-  const W = 820, H = 256, c = document.createElement('canvas');
-  c.width = W; c.height = H;
+/* ---------------- 天空里 5 颗写情话的星星（点一下才出字，3 秒后收回） ---------------- */
+function makeSparkTexture(){
+  const s = 256, c = document.createElement('canvas');
+  c.width = c.height = s;
   const g = c.getContext('2d');
-  const cx = 74, cy = H / 2, R = 44;
-  // 外发光
-  const grd = g.createRadialGradient(cx, cy, 0, cx, cy, R * 2.1);
-  grd.addColorStop(0, 'rgba(255,245,252,.95)');
-  grd.addColorStop(.32, 'rgba(255,175,222,.55)');
-  grd.addColorStop(1, 'rgba(255,140,200,0)');
-  g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, R * 2.1, 0, Math.PI * 2); g.fill();
-  // 四角星芒（粉色）
+  const cx = 128, cy = 128, R = 86;
+  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, 126);
+  glow.addColorStop(0, 'rgba(255,240,250,.95)');
+  glow.addColorStop(.3, 'rgba(255,170,220,.5)');
+  glow.addColorStop(1, 'rgba(255,130,198,0)');
+  g.fillStyle = glow;
+  g.beginPath(); g.arc(cx, cy, 126, 0, Math.PI * 2); g.fill();
   const sg = g.createRadialGradient(cx, cy, 0, cx, cy, R);
   sg.addColorStop(0, 'rgba(255,255,255,1)');
-  sg.addColorStop(.35, 'rgba(255,182,224,1)');
-  sg.addColorStop(.75, 'rgba(255,127,197,1)');
-  sg.addColorStop(1, 'rgba(255,105,185,.85)');
+  sg.addColorStop(.3, 'rgba(255,188,226,1)');
+  sg.addColorStop(.72, 'rgba(255,126,196,1)');
+  sg.addColorStop(1, 'rgba(255,102,182,.9)');
   g.fillStyle = sg;
   g.beginPath();
   g.moveTo(cx, cy - R);
-  g.quadraticCurveTo(cx + 9, cy - 9, cx + R, cy);
-  g.quadraticCurveTo(cx + 9, cy + 9, cx, cy + R);
-  g.quadraticCurveTo(cx - 9, cy + 9, cx - R, cy);
-  g.quadraticCurveTo(cx - 9, cy - 9, cx, cy - R);
+  g.quadraticCurveTo(cx + 10, cy - 10, cx + R, cy);
+  g.quadraticCurveTo(cx + 10, cy + 10, cx, cy + R);
+  g.quadraticCurveTo(cx - 10, cy + 10, cx - R, cy);
+  g.quadraticCurveTo(cx - 10, cy - 10, cx, cy - R);
   g.fill();
-  // 情话
-  const size = 60;
-  g.font = `600 ${size}px "Noto Serif SC","Songti SC",serif`;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const SPARK_TEX = makeSparkTexture();
+
+function makeLoveTextTexture(text){
+  const W = 760, H = 200, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.font = '600 78px "Noto Serif SC","Songti SC",serif';
   g.textBaseline = 'middle';
-  g.shadowColor = 'rgba(255,120,190,1)';
-  g.shadowBlur = 30;
-  g.fillStyle = '#ffd7ee';
-  g.fillText(text, cx + R + 26, cy + 2);
-  g.shadowBlur = 14;
-  g.fillStyle = '#fff2fa';
-  g.fillText(text, cx + R + 26, cy + 2);
+  g.shadowColor = 'rgba(255,110,190,1)';
+  g.shadowBlur = 34;
+  g.fillStyle = '#ffcfe9';
+  g.fillText(text, 12, H / 2);
+  g.shadowBlur = 16;
+  g.fillStyle = '#fff4fb';
+  g.fillText(text, 12, H / 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
 }
+
 const LOVE = [
   { t: '想和你一起看雪', p: [-4.0, 14.6, -1.5] },
   { t: '余生请多指教',   p: [1.8, 16.6, -3.0] },
@@ -1599,14 +1750,28 @@ const LOVE = [
   { t: '愿我们年年如初', p: [-3.0, 17.4, 1.4] }
 ];
 const loveStars = LOVE.map((o, i) => {
-  const mat = new THREE.SpriteMaterial({
-    map: makeLoveStarTexture(o.t), transparent: true, depthWrite: false,
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: SPARK_TEX, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, opacity: 0
+  }));
+  s.position.set(o.p[0], o.p[1], o.p[2]);
+  s.scale.set(1.15, 1.15, 1);
+  s.userData = { baseX: o.p[0], baseY: o.p[1], baseZ: o.p[2], phase: i * 1.37, pulse: 0, textT: 0 };
+
+  // 情话只有点开才出现（预置隐形，点星时淡入，3 秒后收回）
+  const tm = new THREE.SpriteMaterial({
+    map: makeLoveTextTexture(o.t), transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, opacity: 0
   });
-  const s = new THREE.Sprite(mat);
-  s.position.set(o.p[0], o.p[1], o.p[2]);
-  s.scale.set(6.0, 1.87, 1);
-  s.userData = { baseX: o.p[0], baseY: o.p[1], phase: i * 1.37, pulse: 0 };
+  const txt = new THREE.Sprite(tm);
+  txt.center.set(0, .5);
+  txt.position.set(o.p[0] + .78, o.p[1], o.p[2] + .01);
+  txt.scale.set(4.55 * .78, 1.2 * .78, 1);
+  txt.userData.baseScale = 1;
+  scene.add(txt);
+  s.userData.txt = txt;
+  s.userData.txtBase = txt.scale.clone();
+
   scene.add(s);
   return s;
 });
@@ -1628,6 +1793,7 @@ for (let i = 0; i < 8; i++){
 let rippleIdx = 0;
 function pulseStar(s){
   s.userData.pulse = 1;
+  s.userData.textT = 3;   // 情话亮 3 秒
   // 两圈错开的光波
   for (let n = 0; n < 2; n++){
     const r = ripples[rippleIdx++ % ripples.length];
@@ -1658,23 +1824,46 @@ function animate(){
   // 开场：星光自下旋转升起 → 聚成树 → 顶部爱心合成 → 照片缓缓出现
   treePts.material.uniforms.uGrow.value = clamp((elapsed - IN0.tree) / IN0.treeDur, 0, 1);
   heartPts.material.uniforms.uGrow.value = clamp((elapsed - IN0.heart) / IN0.heartDur, 0, 1);
+  // 爱心：轻轻跳动 + 微微起伏，更有生命感
+  const hb = 1 + .035 * Math.sin(elapsed * 1.7) + .015 * Math.sin(elapsed * 4.3);
+  heartPts.scale.setScalar(hb);
+  heartPts.position.y = Math.sin(elapsed * .9) * .12;
+  heartPts.rotation.z = Math.sin(elapsed * .6) * .03;
   stars.material.uniforms.uGrow.value = clamp((elapsed - IN0.stars) / IN0.starsDur, 0, 1);
   ground.material.uniforms.uGrow.value = clamp((elapsed - IN0.ground) / 2.2, 0, 1);
   snowMat.uniforms.uGrow.value = clamp((elapsed - IN0.stars) / 2.6, 0, 1);
-  const showW = elapsed > IN0.cards - .35 ? 1 : 0;
-  for (const t of treeVideos) t.group.visible = !!showW;
+  // 视频挂件：先由星光汇聚出形状，再在星光中淡入
+  for (const t of treeVideos){
+    const ap = clamp((elapsed - (t.start - 1.95)) / 1.95, 0, 1);
+    t.field.material.uniforms.uP.value = ap;
+    t.field.visible = ap > 0 && ap < .999;
+    t.group.visible = elapsed > t.start - 2.1;
+  }
 
-  // 天空 5 颗粉色情话星星：开场结束后一颗颗亮起，轻轻上下漂
+  // 天空 5 颗粉色情话星星：平常只是星光，点一下才亮出情话（3 秒后收回）
   const lw = clamp((elapsed - 8.3) / 2.4, 0, 1);
   for (const s of loveStars){
     const u = s.userData;
     const tw = .72 + .28 * Math.sin(elapsed * 1.15 + u.phase);
     u.pulse = Math.max(0, u.pulse - dt * 1.5);
-    s.material.opacity = Math.min(1, lw * tw + u.pulse * .55);
-    s.position.y = u.baseY + Math.sin(elapsed * .42 + u.phase) * .34 + u.pulse * .5;
-    s.position.x = u.baseX + Math.sin(elapsed * .28 + u.phase * 1.7) * .26;
+    s.material.opacity = Math.min(1, lw * tw + u.pulse * .5);
+    s.position.y = u.baseY + Math.sin(elapsed * .42 + u.phase) * .34 + u.pulse * .45;
+    s.position.x = u.baseX + Math.sin(elapsed * .28 + u.phase * 1.7) * .2;
     const kk = 1 + u.pulse * .3;
-    s.scale.set(6.0 * kk, 1.87 * kk, 1);
+    s.scale.set(1.15 * kk, 1.15 * kk, 1);
+
+    // 情话：出现 0.35s 淡入，最后 0.6s 淡出
+    if (u.textT > 0){
+      u.textT = Math.max(0, u.textT - dt);
+      const inK = clamp((3 - u.textT) / .35, 0, 1);
+      const outK = clamp(u.textT / .6, 0, 1);
+      u.txt.material.opacity = Math.min(inK, outK) * .98;
+      u.txt.position.x = s.position.x + .78;
+      u.txt.position.y = s.position.y;
+      u.txt.scale.set(u.txtBase.x * (.9 + .1 * Math.min(inK, outK)), u.txtBase.y, 1);
+    } else if (u.txt.material.opacity > 0){
+      u.txt.material.opacity = Math.max(0, u.txt.material.opacity - dt * 3.2);
+    }
   }
   for (const r of ripples){
     if (!r.visible) continue;
@@ -1748,13 +1937,18 @@ function animate(){
   if (state !== 'fly') updateHover();
   for (const c of cards){
     if (state === 'orbit') treeMountPos(LAYOUT.mount[c.idx], c.group.position);
-    const raw = clamp((elapsed - c.start) / c.dur, 0, 1);
+    // 星光从四周慢慢汇聚成相框大小 → 画面在星光中浮现
+    const ap = clamp((elapsed - (c.start - 2.0)) / 2.0, 0, 1);
+    c.field.material.uniforms.uP.value = ap;
+    c.field.visible = ap > 0 && ap < .999;
+    const raw = clamp((elapsed - (c.start - .78)) / .72, 0, 1);
     const e = c.enter(raw);
     const isHover = hoverCard === c;
     c.hv += ((isHover ? 1 : 0) - c.hv) * Math.min(1, dt * 9);
     c.focus += (c.focusTarget - c.focus) * Math.min(1, dt * 5);
 
     c.group.quaternion.copy(camera.quaternion);
+    c.group.rotateZ(-.085); // 微微侧着挂在树上
 
     const bob = (raw >= 1 && state === 'orbit') ? Math.sin(elapsed * .85 + c.phase) * .13 : 0;
     const sc = e.scale * (1 + .045 * c.hv + .12 * c.focus);
@@ -1762,7 +1956,7 @@ function animate(){
     c.inner.position.set(e.ox, e.oy + bob, 0);
     c.inner.rotation.set(0, e.ry, e.rz);
 
-    const targetOpacity = raw >= 1 ? 1 : Math.min(1, raw * 2.4);
+    const targetOpacity = raw >= 1 ? 1 : Math.min(1, raw * 1.15);
     const dim = (focusedCard && focusedCard !== c) ? .16 : 1;
     c.mat.opacity = targetOpacity * dim;
     c.haloMat.opacity = (.4 + .26 * c.hv + .22 * c.focus) * dim * (0.85 + 0.15 * Math.sin(elapsed * 2 + c.phase));
@@ -1775,13 +1969,15 @@ function animate(){
       t.group.position.y += Math.sin(elapsed * .8 + t.phase) * .17;
     }
     t.group.quaternion.copy(camera.quaternion);
+    t.group.rotateZ(.075); // 微微侧着挂在树上
     const dim = (focusedCard || (focusedVideo && focusedVideo !== t)) ? .18 : 1;
-    t.frameMat.opacity = dim;
-    t.vmat.opacity = dim;
-    t.backMat.opacity = dim;
-    t.posterMat.opacity = dim;
-    t.haloMat.opacity = .4 * dim;
-    t.badge.visible = !focusedCard && focusedVideo !== t;
+    const fade = clamp((elapsed - (t.start - .78)) / .72, 0, 1); // 星光聚成形后，画面在星光里浮出
+    t.frameMat.opacity = dim * fade;
+    t.vmat.opacity = dim * fade;
+    t.backMat.opacity = dim * fade;
+    t.posterMat.opacity = dim * fade;
+    t.haloMat.opacity = .4 * dim * fade;
+    t.badge.visible = !focusedCard && focusedVideo !== t && fade > .9;
   }
 
   // 雪
